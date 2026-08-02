@@ -66,6 +66,19 @@ function sourceType(source) {
 }
 
 /**
+ * Normalize a tag so Obsidian can parse it as a single tag token.
+ *
+ * @param {string} tag
+ * @returns {string}
+ */
+function normalizeTag(tag) {
+    return String(tag || '')
+        .trim()
+        .replace(/^#+/, '')
+        .replace(/\s+/g, '-');
+}
+
+/**
  * Build the YAML frontmatter block for a note.
  *
  * @param {object} noteData
@@ -77,7 +90,9 @@ function buildFrontmatter(noteData, categoryPath, date) {
     const { source, tags = [], priorite = 'normale', raisonnement, categorie_suggeree } = noteData;
     const isInbox = categoryPath === '_Inbox';
 
-    const effectiveTags = isInbox ? ['a-classer'] : tags;
+    const effectiveTags = (isInbox ? ['a-classer'] : tags)
+        .map(normalizeTag)
+        .filter(Boolean);
     const statut = isInbox ? 'a-classer' : 'nouveau';
 
     const tagsFormatted = '[' + effectiveTags.map(t => t).join(', ') + ']';
