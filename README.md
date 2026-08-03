@@ -1,34 +1,36 @@
 # VoiceNote → Obsidian Pipeline
 
-Capture voice notes and text messages from **WhatsApp** or **Telegram**, transcribe them locally with [faster-whisper](https://github.com/SYSTRAN/faster-whisper), reformulate them with **Groq AI** (Llama 3.1 70B), and archive the result as a Markdown note in your **Obsidian vault** — automatically categorised.
+**🇫🇷 Français** · [🇬🇧 English](README.en.md)
+
+Capture des notes vocales et des messages texte depuis **WhatsApp** ou **Telegram**, les transcrit localement avec [faster-whisper](https://github.com/SYSTRAN/faster-whisper), les reformule avec **Groq AI** (Llama 3.3 70B), et archive le résultat sous forme de note Markdown dans ta **vault Obsidian** — catégorisée automatiquement.
 
 ```
 WhatsApp / Telegram
        ↓
  Channel Adapter
        ↓
- VoiceQueue (FIFO)     ← voice only
+ VoiceQueue (FIFO)     ← vocal uniquement
        ↓
-  faster-whisper        ← local transcription, CPU
+  faster-whisper        ← transcription locale, CPU
        ↓
-   Groq Llama 3.1       ← reformulation + categorisation
+   Groq Llama 3.3       ← reformulation + catégorisation
        ↓
- Obsidian Vault (.md)   ← YAML frontmatter + body
+ Vault Obsidian (.md)   ← frontmatter YAML + corps
 ```
 
 ---
 
-## Requirements
+## Prérequis
 
-| Dependency | Version |
+| Dépendance | Version |
 |---|---|
 | Node.js | ≥ 20 |
 | Python | ≥ 3.10 |
-| ffmpeg | any recent |
-| Groq API key | [console.groq.com](https://console.groq.com) (free tier) |
+| ffmpeg | récent |
+| Clé API Groq | [console.groq.com](https://console.groq.com) (offre gratuite) |
 
-**WhatsApp**: requires a dedicated secondary number (personal account risk — eSIM or spare phone recommended).  
-**Telegram**: create a bot via [@BotFather](https://t.me/BotFather), get your user ID via [@userinfobot](https://t.me/userinfobot).
+**WhatsApp** : nécessite un numéro secondaire dédié (risque pour le compte personnel — eSIM ou téléphone d'appoint recommandé).
+**Telegram** : crée un bot via [@BotFather](https://t.me/BotFather), récupère ton user ID via [@userinfobot](https://t.me/userinfobot).
 
 ---
 
@@ -38,135 +40,135 @@ WhatsApp / Telegram
 git clone https://github.com/TheArabicMonster/voicenote-obsidian-pipeline.git
 cd voicenote-obsidian-pipeline
 
-# Node dependencies
+# Dépendances Node
 npm install
 
-# Python dependencies (faster-whisper)
+# Dépendances Python (faster-whisper)
 pip install -r requirements.txt
 
-# Interactive configuration wizard
+# Assistant de configuration interactif
 npm run setup
-# or: node bin/setup.js
+# ou : node bin/setup.js
 ```
 
-The wizard guides you through 5 steps:
+L'assistant te guide en 5 étapes :
 
-1. Channel selection (WhatsApp and/or Telegram)
-2. Channel credentials (number or bot token + user ID)
-3. Obsidian vault path + initial categories
-4. Whisper model and language + Groq API key
-5. Summary and confirmation
+1. Sélection des canaux (WhatsApp et/ou Telegram)
+2. Identifiants des canaux (numéro ou token du bot + user ID)
+3. Chemin de la vault Obsidian + catégories initiales
+4. Modèle et langue Whisper + clé API Groq
+5. Récapitulatif et confirmation
 
-It writes `config.yaml`, `.env`, creates the vault folder structure, and initialises `categories.json`.
+Il écrit `config.yaml`, `.env`, crée l'arborescence de la vault, et initialise `categories.json`.
 
 ---
 
-## Usage
+## Utilisation
 
 ```bash
-# Start all configured channels
+# Démarrer tous les canaux configurés
 npm start
 
-# WhatsApp only
+# WhatsApp uniquement
 npm run start:wa
-# or: node index.js --wa
+# ou : node index.js --wa
 
-# Telegram only
+# Telegram uniquement
 npm run start:tg
-# or: node index.js --tg
+# ou : node index.js --tg
 
-# Check configuration status
+# Vérifier l'état de la configuration
 npm run status
 
-# Stream logs
+# Suivre les logs
 npm run logs
 
-# List active categories
+# Lister les catégories actives
 node bin/cli.js categories
 ```
 
-### CLI (after `npm install -g .`)
+### CLI (après `npm install -g .`)
 
 ```bash
-voicenote setup       # First-time wizard
-voicenote start       # Start pipeline
-voicenote start --wa  # WhatsApp only
-voicenote start --tg  # Telegram only
-voicenote status      # Show current config
-voicenote categories  # List vault categories
-voicenote logs        # Tail the log file
+voicenote setup       # Assistant de première configuration
+voicenote start       # Démarrer le pipeline
+voicenote start --wa  # WhatsApp uniquement
+voicenote start --tg  # Telegram uniquement
+voicenote status      # Afficher la config actuelle
+voicenote categories  # Lister les catégories de la vault
+voicenote logs        # Suivre le fichier de log
 ```
 
 ---
 
-## How it works
+## Fonctionnement
 
-### Voice message flow
+### Flux d'un message vocal
 
-1. User sends a voice note → bot replies with an immediate acknowledgment
-2. Job queued in the **FIFO VoiceQueue** (one Whisper process at a time, CPU-safe)
-3. Audio saved as `.ogg` → converted to 16 kHz mono WAV via `ffmpeg`
-4. `transcribe.py` runs `faster-whisper` locally → returns `{"text":"...", "language":"fr", "duration":12.3}`
-5. Transcription passed to **Groq API** (Llama 3.1 70B) with the active category list injected into the system prompt
-6. AI returns structured JSON: title, reformulated content, category, tags, priority, reasoning
-7. Note written to vault as `YYYY-MM-DD_HH-MM_slug.md` with YAML frontmatter
-8. Temporary audio files deleted
+1. L'utilisateur envoie une note vocale → le bot répond par un accusé de réception immédiat
+2. Job mis en file dans la **VoiceQueue FIFO** (un seul process Whisper à la fois, sûr pour le CPU)
+3. Audio enregistré en `.ogg` → converti en WAV mono 16 kHz via `ffmpeg`
+4. `transcribe.py` exécute `faster-whisper` localement → retourne `{"text":"...", "language":"fr", "duration":12.3}`
+5. Transcription envoyée à l'**API Groq** (Llama 3.3 70B) avec la liste des catégories actives injectée dans le prompt système
+6. L'IA retourne un JSON structuré : titre, contenu reformulé, catégorie, tags, priorité, raisonnement
+7. Note écrite dans la vault sous `<slug>.md` avec frontmatter YAML, et l'`index.md` récapitulatif est mis à jour
+8. Fichiers audio temporaires supprimés
 
-### Text message flow
+### Flux d'un message texte
 
-Same as steps 5–8 above, bypassing the queue (no transcription needed).
+Identique aux étapes 5–8 ci-dessus, en contournant la file (pas de transcription nécessaire).
 
-### New category proposal
+### Proposition de nouvelle catégorie
 
-When the AI determines that no existing category fits, it sets `"nouvelle_categorie": true` in its response. The bot then:
+Quand l'IA détermine qu'aucune catégorie existante ne convient, elle met `"nouvelle_categorie": true` dans sa réponse. Le bot alors :
 
-1. Sends a confirmation prompt to the user (OUI / NON)
-2. Saves the proposal to `pending.json` (crash-safe persistence)
-3. If **OUI**: creates the category folder, writes the note, updates `categories.json`
-4. If **NON**: writes the note to `_Inbox` with `categorie_suggeree` in the frontmatter
-5. Proposals expire after 10 minutes (configurable) → automatically filed to `_Inbox`
-6. Multiple proposals drain in FIFO order: each OUI/NON surfaces the next pending item
+1. Envoie une demande de confirmation à l'utilisateur (OUI / NON)
+2. Sauvegarde la proposition dans `pending.json` (persistance résistante aux crashs)
+3. Si **OUI** : crée le dossier de catégorie, écrit la note, met à jour `categories.json`
+4. Si **NON** : archive la note dans le dossier inbox (`idée-voicenote`) avec `categorie_suggeree` dans le frontmatter
+5. Les propositions expirent après 10 minutes (configurable) → classées automatiquement dans l'inbox
+6. Les propositions multiples se vident en ordre FIFO : chaque OUI/NON fait apparaître l'élément suivant
 
 ---
 
-## File structure
+## Structure des fichiers
 
 ```
 voicenote-obsidian-pipeline/
-├── index.js                   # Main orchestrator — entry point
-├── config.yaml                # Generated by setup wizard
-├── .env                       # Secrets (tokens, API keys)
-├── pending.json               # Crash-safe pending proposals store
+├── index.js                   # Orchestrateur principal — point d'entrée
+├── config.yaml                # Généré par l'assistant de setup
+├── .env                       # Secrets (tokens, clés API)
+├── pending.json               # Stockage des propositions en attente (crash-safe)
 │
 ├── adapters/
-│   ├── base.js                # Abstract ChannelAdapter (EventEmitter)
+│   ├── base.js                # ChannelAdapter abstrait (EventEmitter)
 │   ├── telegram.js            # Telegram via node-telegram-bot-api (polling)
 │   └── whatsapp.js            # WhatsApp via whatsapp-web.js (LocalAuth + QR)
 │
 ├── pipeline/
-│   ├── queue.js               # Singleton FIFO VoiceQueue
-│   ├── transcriber.js         # ffmpeg + Python faster-whisper wrapper
-│   ├── processor.js           # Groq API client + prompt builder
-│   ├── categories.js          # categories.json CRUD
-│   ├── vaultWriter.js         # Markdown note writer (YAML frontmatter)
-│   └── pending.js             # Pending proposals: add/remove/recover/timeout
+│   ├── queue.js               # VoiceQueue FIFO singleton
+│   ├── transcriber.js         # Wrapper ffmpeg + Python faster-whisper
+│   ├── processor.js           # Client API Groq + constructeur de prompt
+│   ├── categories.js          # CRUD de categories.json
+│   ├── vaultWriter.js         # Écriture des notes Markdown (frontmatter YAML + index)
+│   └── pending.js             # Propositions en attente : add/remove/recover/timeout
 │
 ├── transcriber/
-│   └── transcribe.py          # faster-whisper CLI script
+│   └── transcribe.py          # Script CLI faster-whisper
 │
 ├── config/
-│   └── loader.js              # config.yaml + .env loader with validation
+│   └── loader.js              # Chargeur config.yaml + .env avec validation
 │
 ├── bin/
-│   ├── cli.js                 # commander CLI (start/setup/status/categories/logs)
-│   └── setup.js               # Interactive 5-step wizard (inquirer v9 ESM)
+│   ├── cli.js                 # CLI commander (start/setup/status/categories/logs)
+│   └── setup.js               # Assistant interactif en 5 étapes (inquirer v9 ESM)
 │
-└── tmp/audio/                 # Transient audio files (auto-purged on startup)
+└── tmp/audio/                 # Fichiers audio transitoires (purgés au démarrage)
 ```
 
 ---
 
-## Configuration reference
+## Référence de configuration
 
 ### `config.yaml`
 
@@ -174,26 +176,28 @@ voicenote-obsidian-pipeline/
 channels:
   whatsapp:
     enabled: true
-    allowedNumber: "+41791234567"   # Only this number can send messages
-    sessionPath: ".wwebjs_auth"     # WhatsApp session persistence folder
+    allowedNumber: "+41791234567"   # Seul ce numéro peut envoyer des messages
+    sessionPath: ".wwebjs_auth"     # Dossier de persistance de session WhatsApp
   telegram:
     enabled: false
-    allowedUserId: "123456789"      # Only this Telegram user ID is accepted
+    allowedUserId: "123456789"      # Seul cet user ID Telegram est accepté
 
 vault:
   path: "/home/ubuntu/obsidian-vault"
   categoriesFile: "categories.json"
-  inboxFolder: "_Inbox"
+  inboxFolder: "idée-voicenote"     # Dossier racine des notes et catégories
   inboxTag: "a-classer"
 
 whisper:
   model: medium                     # tiny | base | small | medium | large-v3
-  language: fr                      # ISO 639-1 language code
+  language: fr                      # Code langue ISO 639-1
 
 pipeline:
-  categoryApprovalTimeoutMin: 10    # Minutes before a pending proposal expires
+  categoryApprovalTimeoutMin: 10    # Minutes avant expiration d'une proposition
   audioTmpPath: "./tmp/audio"
 ```
+
+> Le dossier inbox peut aussi être surchargé via la variable d'environnement `VAULT_INBOX_FOLDER`.
 
 ### `.env`
 
@@ -201,7 +205,7 @@ pipeline:
 WA_ENABLED=true
 WA_ALLOWED_NUMBER=+41791234567
 TG_ENABLED=false
-TG_BOT_TOKEN=<botfather-token>
+TG_BOT_TOKEN=<token-botfather>
 TG_ALLOWED_USER_ID=123456789
 VAULT_PATH=/home/ubuntu/obsidian-vault
 CATEGORIES_FILE=/home/ubuntu/obsidian-vault/categories.json
@@ -214,9 +218,25 @@ CATEGORY_APPROVAL_TIMEOUT_MIN=10
 
 ---
 
-## Vault note format
+## Organisation de la vault
 
-Each archived note follows this structure:
+Toutes les notes et catégories vivent sous le dossier inbox (`idée-voicenote` par défaut) :
+
+```
+idée-voicenote/
+├── index.md            # Index récapitulatif auto-généré (tableau par catégorie)
+├── Sans titre.md       # Fichier agrégé des idées non classées (inbox)
+├── Projets/
+│   └── Tech/
+│       └── refactoriser-l-authentification-jwt.md
+└── ...
+```
+
+- Les notes catégorisées sont écrites sous `<catégorie>/<slug>.md` (le slug est dérivé du titre).
+- Les idées non classées sont **ajoutées** au fichier agrégé unique `Sans titre.md` au lieu de créer un fichier par note.
+- Un `index.md` récapitulatif est régénéré à chaque écriture (priorité, tags, liens par catégorie).
+
+### Format d'une note catégorisée
 
 ```markdown
 ---
@@ -237,41 +257,41 @@ Migrer vers des tokens à courte durée de vie avec rotation automatique.
 *Transcription originale :* "euh je voulais noter qu'il faudrait revoir le système de tokens JWT..."
 ```
 
-Notes filed to `_Inbox` receive `statut: a-classer`, the `a-classer` tag, and `categorie_suggeree` if the AI proposed a new category.
-Multi-word AI tags are normalized with hyphens (e.g. `interface web` → `interface-web`) for Obsidian compatibility.
+Les notes classées dans l'inbox reçoivent `statut: a-classer`, le tag `a-classer`, et `categorie_suggeree` si l'IA a proposé une nouvelle catégorie.
+Les tags multi-mots renvoyés par l'IA sont normalisés avec des tirets (ex. `interface web` → `interface-web`) pour la compatibilité Obsidian.
 
 ---
 
-## Whisper models
+## Modèles Whisper
 
-| Model | Size | Speed | Quality |
+| Modèle | Taille | Vitesse | Qualité |
 |---|---|---|---|
-| tiny | 75 MB | fastest | basic |
-| base | 145 MB | fast | good |
-| small | 465 MB | moderate | good |
-| **medium** | 1.5 GB | moderate | **recommended** |
-| large-v3 | 3 GB | slow | best |
+| tiny | 75 Mo | la plus rapide | basique |
+| base | 145 Mo | rapide | correcte |
+| small | 465 Mo | modérée | correcte |
+| **medium** | 1,5 Go | modérée | **recommandé** |
+| large-v3 | 3 Go | lent | meilleure |
 
-The model is downloaded on first use and cached by faster-whisper.
+Le modèle est téléchargé à la première utilisation puis mis en cache par faster-whisper.
 
 ---
 
-## Production deployment (VPS)
+## Déploiement en production (VPS)
 
 ```bash
-# Run with pm2
+# Lancer avec pm2
 pm2 start index.js --name voicenote
 pm2 save
 pm2 startup
 
-# View logs
+# Voir les logs
 pm2 logs voicenote
 ```
 
-WhatsApp requires a one-time QR scan on the first start. After that the session persists in `.wwebjs_auth/`.
+WhatsApp nécessite un scan de QR code unique au premier démarrage. Ensuite la session persiste dans `.wwebjs_auth/`.
 
 ---
 
-## License
+## Licence
 
 MIT
