@@ -6,6 +6,10 @@ channels:
   telegram:
     enabled: false
     allowedUserId: ""
+  raycast:
+    enabled: false
+    host: "127.0.0.1"
+    port: 8787
 
 vault:
   path: ""
