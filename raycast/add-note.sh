@@ -16,8 +16,8 @@
 # (ou exporte-les dans ton environnement). Le token est celui généré par
 # `voicenote setup` (RAYCAST_TOKEN dans le .env du VPS).
 
-VOICENOTE_URL="${VOICENOTE_URL:-https://raycast.example.org}"
-VOICENOTE_TOKEN="${VOICENOTE_TOKEN:-REMPLACER_PAR_TON_TOKEN}"
+VOICENOTE_URL="${VOICENOTE_URL:-http://127.0.0.1:8787}"
+VOICENOTE_TOKEN="${VOICENOTE_TOKEN:?Erreur : exporte VOICENOTE_TOKEN dans ton environnement (voir .env du VPS)}"
 
 NOTE="$1"
 
