@@ -41,6 +41,7 @@ async function main() {
 
     const useWA = forceWA || (!forceTG && config.channels.whatsapp.enabled);
     const useTG = forceTG || (!forceWA && config.channels.telegram.enabled);
+    const useRC = config.channels.raycast.enabled;
 
     const adapters = {};
 
@@ -58,6 +59,15 @@ async function main() {
         adapters['telegram'] = new TelegramAdapter({
             token: config.channels.telegram.token,
             allowedUserId: config.channels.telegram.allowedUserId,
+        });
+    }
+
+    if (useRC) {
+        const RaycastAdapter = require('./adapters/raycast');
+        adapters['raycast'] = new RaycastAdapter({
+            host: config.channels.raycast.host,
+            port: config.channels.raycast.port,
+            token: config.channels.raycast.token,
         });
     }
 
@@ -235,6 +245,22 @@ async function runAIPipeline(normalized, rawText, source, adapters) {
         priorite: aiResult.priorite,
         raisonnement: aiResult.raisonnement,
     };
+
+    // Non-interactive channels (e.g. Raycast, one-shot) can't answer OUI/NON,
+    // so a suggested new category is filed straight to the inbox with the
+    // suggestion kept in the frontmatter — mirrors the NON branch of
+    // handleCategoryApproval().
+    if (aiResult.nouvelle_categorie && normalized.interactive === false) {
+        writeNote(
+            { ...noteData, categorie_suggeree: aiResult.categorie },
+            process.env.VAULT_INBOX_FOLDER || 'idée-voicenote'
+        );
+        await adapter.send(
+            normalized.from,
+            `📥 Note classée en inbox (catégorie suggérée : ${aiResult.categorie}).`
+        );
+        return;
+    }
 
     if (aiResult.nouvelle_categorie) {
         const timeoutMin = parseInt(process.env.CATEGORY_APPROVAL_TIMEOUT_MIN || '10');

@@ -6,6 +6,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const yaml = require('js-yaml');
 const { initCategories } = require('../pipeline/categories');
 
@@ -31,16 +32,18 @@ async function run() {
         choices: [
             { name: 'WhatsApp', value: 'whatsapp' },
             { name: 'Telegram', value: 'telegram' },
+            { name: 'Raycast (macOS)', value: 'raycast' },
         ],
         validate: (v) => v.length > 0 || 'Sélectionne au moins un canal.',
     }]);
 
     const useWA = channels.includes('whatsapp');
     const useTG = channels.includes('telegram');
+    const useRC = channels.includes('raycast');
 
     const env = {};
     const config = {
-        channels: { whatsapp: { enabled: false }, telegram: { enabled: false } },
+        channels: { whatsapp: { enabled: false }, telegram: { enabled: false }, raycast: { enabled: false } },
         vault: { categoriesFile: 'categories.json', inboxFolder: 'idée-voicenote', inboxTag: 'a-classer' },
         whisper: {},
         pipeline: {},
@@ -101,6 +104,38 @@ async function run() {
             enabled: true,
             allowedUserId: tgUserId.trim(),
         };
+    }
+
+    // ── Étape 2c — Raycast ────────────────────────────────────────────────
+    let raycastToken = null;
+    if (useRC) {
+        console.log('\n' + chalk.cyan('── Étape 2c / 5 — Configuration Raycast ───────────\n'));
+        console.log('Raycast expose un endpoint HTTP sur le VPS, protégé par un token.');
+        console.log('Un token va être généré automatiquement — à reporter dans le Script Command.\n');
+
+        const { rcPort } = await inquirer.prompt([{
+            type: 'input',
+            name: 'rcPort',
+            message: 'Port d\'écoute HTTP (local) :',
+            default: '8787',
+            validate: (v) => /^\d{2,5}$/.test(v.trim()) || 'Port invalide',
+        }]);
+
+        raycastToken = crypto.randomBytes(24).toString('hex');
+        const port = parseInt(rcPort.trim(), 10);
+
+        env.RAYCAST_ENABLED = 'true';
+        env.RAYCAST_PORT = String(port);
+        env.RAYCAST_TOKEN = raycastToken;
+        config.channels.raycast = {
+            enabled: true,
+            host: '127.0.0.1',
+            port,
+        };
+
+        console.log(chalk.green('\n→ Token généré (garde-le, il ne sera plus affiché) :'));
+        console.log('  ' + chalk.bold(raycastToken));
+        console.log(chalk.dim('  Reporte-le dans raycast/add-note.sh (VOICENOTE_TOKEN).\n'));
     }
 
     // ── Étape 3 — Vault ───────────────────────────────────────────────────
@@ -182,6 +217,7 @@ async function run() {
 
     if (useWA) console.log(chalk.green(`  ✅ WhatsApp    → ${env.WA_ALLOWED_NUMBER}`));
     if (useTG)  console.log(chalk.green(`  ✅ Telegram    → User ID: ${env.TG_ALLOWED_USER_ID}`));
+    if (useRC)  console.log(chalk.green(`  ✅ Raycast     → port ${env.RAYCAST_PORT} (token généré)`));
     console.log(chalk.green(`  ✅ Vault       → ${vaultAbsPath}`));
     console.log(chalk.green(`  ✅ Catégories  → ${initialCategories.length} à créer`));
     console.log(chalk.green(`  ✅ Whisper     → ${whisperModel}, langue: ${whisperLang}`));

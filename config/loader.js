@@ -29,6 +29,12 @@ function loadConfig() {
                 allowedUserId: process.env.TG_ALLOWED_USER_ID || String(raw.channels?.telegram?.allowedUserId || ''),
                 token: process.env.TG_BOT_TOKEN,
             },
+            raycast: {
+                enabled: raw.channels?.raycast?.enabled ?? false,
+                host: raw.channels?.raycast?.host || '127.0.0.1',
+                port: parseInt(process.env.RAYCAST_PORT || raw.channels?.raycast?.port || 8787),
+                token: process.env.RAYCAST_TOKEN,
+            },
         },
         vault: {
             path: process.env.VAULT_PATH || raw.vault?.path,
@@ -64,9 +70,10 @@ function validate(config) {
 
     const waEnabled = config.channels.whatsapp.enabled;
     const tgEnabled = config.channels.telegram.enabled;
+    const rcEnabled = config.channels.raycast.enabled;
 
-    if (!waEnabled && !tgEnabled) {
-        errors.push('At least one channel (whatsapp or telegram) must be enabled in config.yaml');
+    if (!waEnabled && !tgEnabled && !rcEnabled) {
+        errors.push('At least one channel (whatsapp, telegram or raycast) must be enabled in config.yaml');
     }
     if (waEnabled && !config.channels.whatsapp.allowedNumber) {
         errors.push('WA_ALLOWED_NUMBER is required when WhatsApp is enabled');
@@ -76,6 +83,9 @@ function validate(config) {
     }
     if (tgEnabled && !config.channels.telegram.allowedUserId) {
         errors.push('TG_ALLOWED_USER_ID is required when Telegram is enabled');
+    }
+    if (rcEnabled && !config.channels.raycast.token) {
+        errors.push('RAYCAST_TOKEN is required in .env when Raycast is enabled');
     }
 
     if (errors.length > 0) {
