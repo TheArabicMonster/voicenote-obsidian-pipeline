@@ -238,6 +238,7 @@ Migrer vers des tokens à courte durée de vie avec rotation automatique.
 ```
 
 Notes filed to `_Inbox` receive `statut: a-classer`, the `a-classer` tag, and `categorie_suggeree` if the AI proposed a new category.
+Multi-word AI tags are normalized with hyphens (e.g. `interface web` → `interface-web`) for Obsidian compatibility.
 
 ---
 
