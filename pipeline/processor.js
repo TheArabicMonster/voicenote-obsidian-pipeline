@@ -1,7 +1,7 @@
 const https = require('https');
 
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
-const GROQ_MODEL = 'llama-3.1-70b-versatile';
+const GROQ_MODEL = 'llama-3.3-70b-versatile';
 const TIMEOUT_MS = 30000;
 
 function buildSystemPrompt(categories) {
@@ -92,7 +92,7 @@ function parseGroqResponse(content) {
     return {
         titre: String(parsed.titre || 'Note sans titre').slice(0, 60),
         contenu: String(parsed.contenu || ''),
-        categorie: String(parsed.categorie || '_Inbox'),
+        categorie: String(parsed.categorie || (process.env.VAULT_INBOX_FOLDER || 'idée-voicenote')),
         nouvelle_categorie: Boolean(parsed.nouvelle_categorie),
         nouvelle_categorie_description: String(parsed.nouvelle_categorie_description || ''),
         raisonnement: String(parsed.raisonnement || ''),

@@ -8,6 +8,9 @@ const { v4: uuidv4 } = require('uuid');
 const TMP_DIR = path.resolve(__dirname, '..', 'tmp', 'audio');
 const TRANSCRIBE_SCRIPT = path.resolve(__dirname, '..', 'transcriber', 'transcribe.py');
 
+const VENV_PYTHON = path.resolve(__dirname, '..', '.venv', 'bin', 'python3');
+const PYTHON_BIN = fs.existsSync(VENV_PYTHON) ? VENV_PYTHON : 'python3';
+
 const TRANSCRIPTION_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes
 
 /**
@@ -79,7 +82,7 @@ function transcribeWhisper(wavPath) {
             '--language', language,
         ];
 
-        const proc = spawn('python3', args, { stdio: ['ignore', 'pipe', 'pipe'] });
+        const proc = spawn(PYTHON_BIN, args, { stdio: ['ignore', 'pipe', 'pipe'] });
 
         let stdoutBuf = '';
         let stderrBuf = '';
@@ -95,7 +98,7 @@ function transcribeWhisper(wavPath) {
 
         proc.on('error', (err) => {
             clearTimeout(timer);
-            reject(new Error(`[transcriber] python3 spawn error: ${err.message}`));
+            reject(new Error(`[transcriber] python spawn error: ${err.message}`));
         });
 
         proc.on('close', (code) => {

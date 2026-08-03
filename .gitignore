@@ -4,6 +4,9 @@ node_modules/
 # Environment secrets
 .env
 
+# Local runtime config (contains personal phone number)
+config.yaml
+
 # WhatsApp session
 .wwebjs_auth/
 .wwebjs_cache/

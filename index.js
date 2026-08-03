@@ -11,7 +11,6 @@ const { writeNote } = require('./pipeline/vaultWriter');
 const {
     convertToWav,
     transcribeWhisper,
-    saveAudio,
     purgeStaleAudioFiles,
 } = require('./pipeline/transcriber');
 const {
@@ -128,10 +127,8 @@ async function runVoicePipeline(normalized, rawMsg, adapters) {
     let oggPath, wavPath;
 
     try {
-        const mediaData = await adapter.downloadAudio(rawMsg);
-        const saved = saveAudio(mediaData);
-        oggPath = saved.oggPath;
-        wavPath = saved.wavPath;
+        oggPath = await adapter.downloadAudio(rawMsg);
+        wavPath = oggPath.replace(/\.[^.]+$/, '.wav');
 
         await convertToWav(oggPath, wavPath);
         const transcribedText = await transcribeWhisper(wavPath);
@@ -179,12 +176,12 @@ async function handleCategoryApproval(normalized, reply, pending, adapters) {
     } else {
         writeNote(
             { ...pending.note, categorie_suggeree: pending.suggestedCategory },
-            '_Inbox'
+            process.env.VAULT_INBOX_FOLDER || 'idée-voicenote'
         );
         removePending(pending.id);
         await adapter.send(
             normalized.from,
-            `📥 Note placée en _Inbox avec catégorie suggérée conservée dans le frontmatter.`
+            `📥 Note placée en ${process.env.VAULT_INBOX_FOLDER || 'idée-voicenote'} avec catégorie suggérée conservée dans le frontmatter.`
         );
     }
 
@@ -197,7 +194,7 @@ async function handleCategoryApproval(normalized, reply, pending, adapters) {
             `Proposition suivante :\n\n` +
             `Nouvelle catégorie : *${next.suggestedCategory}*\n` +
             `→ ${next.suggestedDescription}\n\n` +
-            `Réponds *OUI* pour créer, *NON* pour mettre en _Inbox\n` +
+            `Réponds *OUI* pour créer, *NON* pour mettre en ${process.env.VAULT_INBOX_FOLDER || 'idée-voicenote'}\n` +
             `(Expire dans ${mins} min)`
         );
     }
@@ -221,10 +218,10 @@ async function runAIPipeline(normalized, rawText, source, adapters) {
             source,
             tags: ['a-classer', 'erreur-ia'],
             priorite: 'normale',
-        }, '_Inbox');
+        }, process.env.VAULT_INBOX_FOLDER || 'idée-voicenote');
         await adapter.send(
             normalized.from,
-            `⚠️ IA indisponible — note brute archivée en _Inbox.`
+            `⚠️ IA indisponible — note brute archivée en ${process.env.VAULT_INBOX_FOLDER || 'idée-voicenote'}.`
         ).catch(() => {});
         return;
     }
@@ -263,7 +260,7 @@ async function runAIPipeline(normalized, rawText, source, adapters) {
             `*${aiResult.categorie}*\n` +
             `→ ${aiResult.nouvelle_categorie_description}\n\n` +
             `Réponds *OUI* pour créer la catégorie et archiver la note.\n` +
-            `Réponds *NON* pour mettre la note en _Inbox.\n` +
+            `Réponds *NON* pour mettre la note en ${process.env.VAULT_INBOX_FOLDER || 'idée-voicenote'}.\n` +
             `(Expire dans ${timeoutMin} min)`
         );
     } else {

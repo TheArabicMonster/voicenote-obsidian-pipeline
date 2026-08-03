@@ -31,7 +31,8 @@ function addCategory(categoryPath, description) {
 
     // Créer le dossier physique dans la vault
     const vaultPath = process.env.VAULT_PATH || '';
-    const dirPath = path.join(vaultPath, categoryPath);
+    const inboxFolder = process.env.VAULT_INBOX_FOLDER || 'idée-voicenote';
+    const dirPath = path.join(vaultPath, inboxFolder, categoryPath);
     fs.mkdirSync(dirPath, { recursive: true });
     console.log(`[categories] Nouvelle catégorie créée : ${categoryPath}`);
 }
@@ -52,8 +53,9 @@ function initCategories(vaultPath, initialCategories) {
     const data = { version: 1, categories };
     fs.writeFileSync(file, JSON.stringify(data, null, 2), 'utf8');
 
+    const inboxFolder = process.env.VAULT_INBOX_FOLDER || 'idée-voicenote';
     for (const cat of categories) {
-        fs.mkdirSync(path.join(vaultPath, cat.path), { recursive: true });
+        fs.mkdirSync(path.join(vaultPath, inboxFolder, cat.path), { recursive: true });
     }
     console.log(`[categories] ${categories.length} catégorie(s) initiale(s) créée(s)`);
 }

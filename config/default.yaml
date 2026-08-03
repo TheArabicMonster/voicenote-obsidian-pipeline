@@ -10,7 +10,7 @@ channels:
 vault:
   path: ""
   categoriesFile: "categories.json"
-  inboxFolder: "_Inbox"
+  inboxFolder: "idée-voicenote"
   inboxTag: "a-classer"
 
 whisper:

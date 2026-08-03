@@ -33,7 +33,7 @@ function loadConfig() {
         vault: {
             path: process.env.VAULT_PATH || raw.vault?.path,
             categoriesFile: process.env.CATEGORIES_FILE || path.join(process.env.VAULT_PATH || raw.vault?.path, raw.vault?.categoriesFile || 'categories.json'),
-            inboxFolder: raw.vault?.inboxFolder || '_Inbox',
+            inboxFolder: raw.vault?.inboxFolder || 'idée-voicenote',
             inboxTag: raw.vault?.inboxTag || 'a-classer',
         },
         whisper: {

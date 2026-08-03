@@ -111,7 +111,7 @@ function minutesRemaining(expiresAt) {
  * Called once at bot startup.
  *
  * For every persisted proposal:
- *   - Expired entries  → filed to _Inbox via writeNote(), then removed from store.
+ *   - Expired entries  → filed to inbox folder via writeNote(), then removed from store.
  *   - Live entries     → re-sent to the originating sender via the matching adapter
  *                        so the user knows the proposal is still awaiting their reply.
  *
@@ -127,9 +127,10 @@ async function recoverPendingOnStartup(adapters) {
 
     for (const entry of entries) {
         if (new Date(entry.expiresAt) <= now) {
+            const inboxFolder = process.env.VAULT_INBOX_FOLDER || 'idée-voicenote';
             await writeNote(
                 { ...entry.note, categorie_suggeree: entry.suggestedCategory },
-                '_Inbox'
+                inboxFolder
             );
             removePending(entry.id);
             expired++;
@@ -142,7 +143,7 @@ async function recoverPendingOnStartup(adapters) {
                     `Proposition en attente (reprise apres redemarrage)\n\n` +
                     `Nouvelle categorie : *${entry.suggestedCategory}*\n` +
                     `-> ${entry.suggestedDescription}\n\n` +
-                    `Reponds *OUI* pour creer, *NON* pour mettre en _Inbox\n` +
+                    `Reponds *OUI* pour creer, *NON* pour mettre en ${inboxFolder}\n` +
                     `(Expire dans ${mins} min)`
                 );
             }
@@ -151,7 +152,7 @@ async function recoverPendingOnStartup(adapters) {
     }
 
     if (recovered > 0 || expired > 0) {
-        console.log(`[pending] Demarrage: ${recovered} relancee(s), ${expired} expiree(s) -> _Inbox`);
+        console.log(`[pending] Demarrage: ${recovered} relancee(s), ${expired} expiree(s) -> ${process.env.VAULT_INBOX_FOLDER || 'idée-voicenote'}`);
     }
 }
 
@@ -159,7 +160,7 @@ async function recoverPendingOnStartup(adapters) {
  * Start a periodic watcher (every 60 seconds) that detects proposals whose
  * timeout has elapsed while the bot is running.
  *
- * For each expired proposal the note is filed to _Inbox and the sender receives
+ * For each expired proposal the note is filed to the inbox folder and the sender receives
  * a timeout notification via the matching adapter.
  *
  * @param {Object.<string, import('../adapters/base')>} adapters
@@ -173,9 +174,10 @@ function startTimeoutWatcher(adapters) {
 
         for (const entry of entries) {
             if (entry.status === 'pending' && new Date(entry.expiresAt) <= now) {
+                const inboxFolder = process.env.VAULT_INBOX_FOLDER || 'idée-voicenote';
                 await writeNote(
                     { ...entry.note, categorie_suggeree: entry.suggestedCategory },
-                    '_Inbox'
+                    inboxFolder
                 );
                 removePending(entry.id);
 
@@ -183,7 +185,7 @@ function startTimeoutWatcher(adapters) {
                 if (adapter) {
                     await adapter.send(
                         entry.from,
-                        `Timeout — la note *"${entry.note.titre}"* a ete placee en _Inbox.\n` +
+                        `Timeout — la note *"${entry.note.titre}"* a ete placee en ${inboxFolder}.\n` +
                         `Categorie suggeree conservee dans le frontmatter : ${entry.suggestedCategory}`
                     );
                 }

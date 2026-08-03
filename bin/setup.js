@@ -41,7 +41,7 @@ async function run() {
     const env = {};
     const config = {
         channels: { whatsapp: { enabled: false }, telegram: { enabled: false } },
-        vault: { categoriesFile: 'categories.json', inboxFolder: '_Inbox', inboxTag: 'a-classer' },
+        vault: { categoriesFile: 'categories.json', inboxFolder: 'idée-voicenote', inboxTag: 'a-classer' },
         whisper: {},
         pipeline: {},
     };
@@ -215,7 +215,7 @@ async function run() {
 
     // Vault + catégories initiales
     fs.mkdirSync(vaultAbsPath, { recursive: true });
-    fs.mkdirSync(path.join(vaultAbsPath, '_Inbox'), { recursive: true });
+    fs.mkdirSync(path.join(vaultAbsPath, 'idée-voicenote'), { recursive: true });
     fs.mkdirSync(path.join(PROJECT_ROOT, 'tmp', 'audio'), { recursive: true });
 
     // Set env vars for initCategories
