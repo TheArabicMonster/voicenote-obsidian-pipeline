@@ -2,10 +2,10 @@
 
 **🇫🇷 Français** · [🇬🇧 English](README.en.md)
 
-Capture des notes vocales et des messages texte depuis **WhatsApp** ou **Telegram**, les transcrit localement avec [faster-whisper](https://github.com/SYSTRAN/faster-whisper), les reformule avec **Groq AI** (GPT-OSS 120B), et archive le résultat sous forme de note Markdown dans ta **vault Obsidian** — catégorisée automatiquement.
+Capture des notes vocales et des messages texte depuis **WhatsApp**, **Telegram** ou **Raycast** (macOS), les transcrit localement avec [faster-whisper](https://github.com/SYSTRAN/faster-whisper), les reformule avec **Groq AI** (GPT-OSS 120B), et archive le résultat sous forme de note Markdown dans ta **vault Obsidian** — catégorisée automatiquement.
 
 ```
-WhatsApp / Telegram
+WhatsApp / Telegram / Raycast (cmd+space)
        ↓
  Channel Adapter
        ↓
@@ -53,8 +53,8 @@ npm run setup
 
 L'assistant te guide en 5 étapes :
 
-1. Sélection des canaux (WhatsApp et/ou Telegram)
-2. Identifiants des canaux (numéro ou token du bot + user ID)
+1. Sélection des canaux (WhatsApp, Telegram et/ou Raycast)
+2. Identifiants des canaux (numéro, token du bot ou port HTTP Raycast)
 3. Chemin de la vault Obsidian + catégories initiales
 4. Modèle et langue Whisper + clé API Groq
 5. Récapitulatif et confirmation
@@ -143,7 +143,8 @@ voicenote-obsidian-pipeline/
 ├── adapters/
 │   ├── base.js                # ChannelAdapter abstrait (EventEmitter)
 │   ├── telegram.js            # Telegram via node-telegram-bot-api (polling)
-│   └── whatsapp.js            # WhatsApp via whatsapp-web.js (LocalAuth + QR)
+│   ├── whatsapp.js            # WhatsApp via whatsapp-web.js (LocalAuth + QR)
+│   └── raycast.js             # Raycast — serveur HTTP local (bearer token)
 │
 ├── pipeline/
 │   ├── queue.js               # VoiceQueue FIFO singleton
@@ -163,6 +164,8 @@ voicenote-obsidian-pipeline/
 │   ├── cli.js                 # CLI commander (start/setup/status/categories/logs)
 │   └── setup.js               # Assistant interactif en 5 étapes (inquirer v9 ESM)
 │
+├── raycast/
+│   └── add-note.sh            # Script Command Raycast (cmd+space → Add VoiceNote)
 └── tmp/audio/                 # Fichiers audio transitoires (purgés au démarrage)
 ```
 
@@ -181,6 +184,10 @@ channels:
   telegram:
     enabled: false
     allowedUserId: "123456789"      # Seul cet user ID Telegram est accepté
+  raycast:
+    enabled: false
+    host: "127.0.0.1"              # Écoute locale uniquement (exposé via tunnel SSH)
+    port: 8787
 
 vault:
   path: "/home/ubuntu/obsidian-vault"
@@ -207,6 +214,9 @@ WA_ALLOWED_NUMBER=+41791234567
 TG_ENABLED=false
 TG_BOT_TOKEN=<token-botfather>
 TG_ALLOWED_USER_ID=123456789
+RAYCAST_ENABLED=false
+RAYCAST_PORT=8787
+RAYCAST_TOKEN=<généré par voicenote setup>
 VAULT_PATH=/home/ubuntu/obsidian-vault
 CATEGORIES_FILE=/home/ubuntu/obsidian-vault/categories.json
 PENDING_FILE=/home/ubuntu/voicenote-obsidian-pipeline/pending.json
@@ -306,6 +316,102 @@ Modèles utilisés, modifiables dans `.env` : `GROQ_MODEL` (tri, `openai/gpt-oss
 | large-v3 | 3 Go | lent | meilleure |
 
 Le modèle est téléchargé à la première utilisation puis mis en cache par faster-whisper.
+
+---
+
+## Raycast (macOS)
+
+Capture une note depuis le launcher Raycast (`cmd+space`) en moins d'une seconde — sans ouvrir WhatsApp ni Telegram.
+
+```
+cmd+space → "Add VoiceNote" → ta note → Enter
+       ↓  tunnel SSH (transparent)
+   Pipeline VPS  →  Groq  →  Vault Obsidian ✅
+```
+
+> Le canal Raycast ne supporte que le texte (pas l'audio). Les nouvelles catégories suggérées par l'IA vont directement en inbox sans demande de confirmation (canal non-interactif).
+
+### 1 — Côté VPS : activer le canal
+
+Lance l'assistant de configuration et coche **Raycast (macOS)** :
+
+```bash
+npm run setup
+```
+
+L'assistant génère un token aléatoire et l'écrit dans `.env` (`RAYCAST_TOKEN`). Puis redémarre le pipeline :
+
+```bash
+pm2 restart voicenote-obsidian --update-env
+```
+
+Vérifie que le serveur HTTP écoute :
+
+```bash
+pm2 logs voicenote-obsidian --lines 5
+# → [Raycast] HTTP en écoute sur 127.0.0.1:8787
+```
+
+### 2 — Côté Mac : tunnel SSH permanent
+
+Crée une clé SSH dédiée (sans passphrase, évite les popups du trousseau) :
+
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/voicenote_tunnel -N "" -C "voicenote-raycast-tunnel"
+ssh-copy-id -i ~/.ssh/voicenote_tunnel.pub ubuntu@<ip-du-vps>
+```
+
+Crée le LaunchAgent pour que le tunnel se relance automatiquement au démarrage :
+
+```bash
+cat > ~/Library/LaunchAgents/com.voicenote.tunnel.plist << 'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.voicenote.tunnel</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/ssh</string>
+    <string>-N</string>
+    <string>-i</string><string>/Users/<ton-user>/.ssh/voicenote_tunnel</string>
+    <string>-o</string><string>IdentitiesOnly=yes</string>
+    <string>-o</string><string>StrictHostKeyChecking=no</string>
+    <string>-o</string><string>ServerAliveInterval=30</string>
+    <string>-o</string><string>ExitOnForwardFailure=yes</string>
+    <string>-L</string><string>8787:127.0.0.1:8787</string>
+    <string>ubuntu@<ip-du-vps></string>
+  </array>
+  <key>KeepAlive</key><true/>
+  <key>RunAtLoad</key><true/>
+</dict>
+</plist>
+EOF
+
+launchctl load ~/Library/LaunchAgents/com.voicenote.tunnel.plist
+```
+
+Crée le fichier d'environnement local (non versionné) avec le token généré par `voicenote setup` :
+
+```bash
+echo 'export VOICENOTE_TOKEN="<ton-token>"' > ~/.voicenote_env
+echo 'export VOICENOTE_URL="http://127.0.0.1:8787"' >> ~/.voicenote_env
+```
+
+Vérifie que le tunnel fonctionne :
+
+```bash
+curl http://127.0.0.1:8787/health
+# → {"ok":true}
+```
+
+### 3 — Côté Mac : importer le Script Command dans Raycast
+
+1. Ouvre Raycast (`cmd+space`)
+2. Settings → Extensions → Script Commands → **Add Directories…**
+3. Sélectionne le dossier `raycast/` du repo
+
+`cmd+space` → "Add VoiceNote" → tape ta note → Enter → `✅ Note capturée`
 
 ---
 
