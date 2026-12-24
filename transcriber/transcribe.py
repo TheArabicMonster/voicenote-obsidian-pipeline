@@ -12,6 +12,7 @@ def main():
     parser.add_argument('--file', required=True, help='Path to the 16 kHz mono WAV file')
     parser.add_argument('--model', default='medium', help='Whisper model size (default: medium)')
     parser.add_argument('--language', default='fr', help='Audio language code (default: fr)')
+    parser.add_argument('--vad', action='store_true', help='Ignore non-speech segments (music)')
     args = parser.parse_args()
 
     try:
@@ -21,7 +22,8 @@ def main():
         model = WhisperModel(args.model, device="cpu", compute_type="int8")
 
         print(f"[whisper] Transcription de {args.file} (langue: {args.language})...", file=sys.stderr, flush=True)
-        segments, info = model.transcribe(args.file, language=args.language, beam_size=5)
+        segments, info = model.transcribe(args.file, language=None if args.language == 'auto' else args.language, beam_size=5,
+                                          vad_filter=args.vad, condition_on_previous_text=not args.vad)
 
         # Segments is a lazy generator — consume it fully before measuring duration.
         text = " ".join(seg.text.strip() for seg in segments)

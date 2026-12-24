@@ -9,12 +9,17 @@ const ChannelAdapter = require('./base');
 
 const debug = process.env.DEBUG ? (...args) => console.log('[WhatsApp][DEBUG]', ...args) : () => {};
 
+// Débuts exacts des messages envoyés par le bot (voir index.js). Un emoji seul ne suffit pas :
+// une note de l'utilisateur peut commencer par « 💡 » ou « ✅ ».
+const BOT_REPLY = /^(✍️ Message reçu —|🎙️ Message vocal reçu —|📷 Photo reçue —|✅ Note archivée dans |✅ Catégorie \*|📥 Note (classée|placée) en |💡 L'IA suggère |⚠️ Transcription vide —|⚠️ IA indisponible —|❌ Erreur traitement vocal|❌ Photo non enregistrée|🔗 Lien reçu —|❌ Lien non traité|Proposition suivante :)/u;
+
 class WhatsAppAdapter extends ChannelAdapter {
   /**
    * @param {{ allowedNumber: string, sessionPath?: string, tmpPath?: string }} config
    */
   constructor(config) {
     super();
+    this.ownReplies = new Set(); // réponses du bot, à ne pas retraiter en « message à soi-même »
     // config: { allowedNumber, sessionPath, tmpPath }
     this.allowedNumber = config.allowedNumber;
     this.tmpPath = config.tmpPath || path.join(__dirname, '..', 'tmp', 'audio');
@@ -132,8 +137,7 @@ class WhatsAppAdapter extends ChannelAdapter {
 
       // For @lid recipients: only accept if id._serialized ends with "_out" (self-chat marker)
       if (msg.to.endsWith('@lid')) {
-        const isSelfChat = msg.id && msg.id._serialized && msg.id._serialized.endsWith('_out');
-        if (!isSelfChat) {
+        if (!(await this._isOwnChat(msg.to, allowed))) {
           debug('_onMessage — message ignoré (lid externe, pas du self-chat) to=%s', msg.to);
           return;
         }
@@ -151,12 +155,16 @@ class WhatsAppAdapter extends ChannelAdapter {
       return;
     }
 
+    // Réponses du bot : elles arrivent aussi dans la conversation avec soi-même
+    if (msg.fromMe && (this.ownReplies.delete(msg.body) || BOT_REPLY.test(msg.body || ''))) return;
+
+    const isPhoto = msg.type === 'image';
     const isVoice = msg.type === 'ptt' || msg.type === 'audio';
     const isText  = msg.type === 'chat';
 
     debug('_onMessage — classification: isVoice=%s isText=%s type=%s', isVoice, isText, msg.type);
 
-    if (!isVoice && !isText) {
+    if (!isVoice && !isText && !isPhoto) {
       debug('_onMessage — type non supporté: %s (types supportés: ptt, audio, chat)', msg.type);
       return;
     }
@@ -182,8 +190,8 @@ class WhatsAppAdapter extends ChannelAdapter {
     const normalized = {
       channelId: 'whatsapp',
       from:      msg.from,
-      type:      isVoice ? 'voice' : 'text',
-      text:      isText ? (msg.body || '').trim() : null,
+      type:      isPhoto ? 'photo' : isVoice ? 'voice' : 'text',
+      text:      isText || isPhoto ? (msg.body || '').trim() || null : null,
       audioPath: null,
       reply:      (text) => msg.reply(text),
       replyVoice: (text) => msg.reply(text),
@@ -229,6 +237,35 @@ class WhatsAppAdapter extends ChannelAdapter {
   }
 
   /**
+   * True when a @lid recipient is our own account (« message à soi-même »).
+   * Any doubt means false: messages sent to other people must never be captured.
+   */
+  async _isOwnChat(lid, allowed) {
+    try {
+      const [ids] = await this.client.getContactLidAndPhone([lid]);
+      if (ids && ids.pn) return ids.pn.replace(/@c\.us$/, '') === allowed;
+    } catch (err) {
+      debug('_isOwnChat — getContactLidAndPhone: %s', err.message);
+    }
+    try {
+      return (await this.client.getContactById(lid)).isMe === true;
+    } catch (err) {
+      console.warn('[WhatsApp] Impossible de vérifier le destinataire:', err.message);
+      return false;
+    }
+  }
+
+  /**
+   * Downloads the image of a raw whatsapp-web.js message.
+   * @returns {Promise<{buffer: Buffer, mime: string}>}
+   */
+  async downloadPhoto(rawMsg) {
+    const media = await rawMsg.downloadMedia();
+    if (!media || !media.data) throw new Error('[WhatsApp] downloadPhoto: media data empty');
+    return { buffer: Buffer.from(media.data, 'base64'), mime: media.mimetype || 'image/jpeg' };
+  }
+
+  /**
    * Sends a plain-text message to a WhatsApp contact or group.
    * @param {string} to - WhatsApp ID (e.g. "33612345678@c.us")
    * @param {string} text
@@ -236,6 +273,7 @@ class WhatsAppAdapter extends ChannelAdapter {
    */
   async send(to, text) {
     debug('send — to=%s text="%s"', to, text);
+    this.ownReplies.add(text);
     await this.client.sendMessage(to, text);
     debug('send — message envoyé avec succès');
   }

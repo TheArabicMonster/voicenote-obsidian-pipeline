@@ -42,8 +42,6 @@ class TelegramAdapter extends ChannelAdapter {
     console.log('[Telegram] Connected via polling');
 
     this.bot.on('message', (msg) => this._onMessage(msg));
-    this.bot.on('voice',   (msg) => this._onMessage(msg));
-    this.bot.on('audio',   (msg) => this._onMessage(msg));
   }
 
   /**
@@ -67,14 +65,16 @@ class TelegramAdapter extends ChannelAdapter {
     const isVoice = !!(msg.voice || msg.audio);
     const isText  = !isVoice && typeof msg.text === 'string' && msg.text.trim().length > 0;
 
-    if (!isVoice && !isText) return;
+    const isPhoto = !!msg.photo || !!(msg.document && /^image\//.test(msg.document.mime_type || ''));
+
+    if (!isVoice && !isText && !isPhoto) return;
 
     /** @type {import('./base').NormalizedMessage} */
     const normalized = {
       channelId: 'telegram',
       from: String(msg.from.id),
-      type: isVoice ? 'voice' : 'text',
-      text: isText ? msg.text.trim() : null,
+      type: isPhoto ? 'photo' : isVoice ? 'voice' : 'text',
+      text: isText ? msg.text.trim() : (msg.caption || '').trim() || null,
       audioPath: null,
       reply:      (text) => this.bot.sendMessage(msg.chat.id, text, { parse_mode: 'Markdown' }),
       replyVoice: (text) => this.bot.sendMessage(msg.chat.id, text, { parse_mode: 'Markdown' }),
@@ -96,13 +96,26 @@ class TelegramAdapter extends ChannelAdapter {
   }
 
   /**
+   * Downloads the photo attached to a raw Telegram message (largest size).
+   * @returns {Promise<{buffer: Buffer, mime: string}>}
+   */
+  async downloadPhoto(rawMsg) {
+    const file = rawMsg.photo ? rawMsg.photo[rawMsg.photo.length - 1] : rawMsg.document;
+    const res = await fetch(await this.bot.getFileLink(file.file_id));
+    if (!res.ok) throw new Error(`Téléchargement Telegram HTTP ${res.status}`);
+    return { buffer: Buffer.from(await res.arrayBuffer()), mime: (rawMsg.document && rawMsg.document.mime_type) || 'image/jpeg' };
+  }
+
+  /**
    * Sends a Markdown-formatted message to a Telegram chat.
    * @param {string|number} to - Telegram chat ID
    * @param {string} text
    * @returns {Promise<void>}
    */
   async send(to, text) {
-    return this.bot.sendMessage(to, text, { parse_mode: 'Markdown' });
+    return this.bot.sendMessage(to, text, { parse_mode: 'Markdown' })
+      // Markdown refusé (ex. « _ » isolé) : renvoi en texte brut
+      .catch(() => this.bot.sendMessage(to, text));
   }
 }
 

@@ -64,6 +64,28 @@ function normalizeTag(tag) {
 }
 
 /**
+ * Priority levels, keyed by the value stored in the `priorite` property.
+ * `num` mirrors the level as a sortable number so database views can order by
+ * importance instead of alphabetically (basse < haute < normale).
+ */
+const PRIORITES = {
+    haute: { num: 3, emoji: '🔴' },
+    normale: { num: 2, emoji: '🔵' },
+    basse: { num: 1, emoji: '⚪' },
+};
+
+/**
+ * Resolve a priority level, falling back to "normale" for unknown or missing
+ * values so every note always carries a sortable weight.
+ *
+ * @param {string} priorite
+ * @returns {{num: number, emoji: string}}
+ */
+function resolvePriorite(priorite) {
+    return PRIORITES[priorite] || PRIORITES.normale;
+}
+
+/**
  * Build the YAML frontmatter block for a note.
  *
  * @param {object} noteData
@@ -88,6 +110,7 @@ function buildFrontmatter(noteData, categoryPath, date) {
     frontmatter += `categorie: ${categoryPath}\n`;
     frontmatter += `tags: ${tagsFormatted}\n`;
     frontmatter += `priorite: ${priorite}\n`;
+    frontmatter += `priorite_num: ${resolvePriorite(priorite).num}\n`;
     frontmatter += `statut: ${statut}\n`;
     if (raisonnement) {
         frontmatter += `raisonnement_ia: "${raisonnement.replace(/"/g, '\\"')}"\n`;
@@ -106,7 +129,7 @@ function buildFrontmatter(noteData, categoryPath, date) {
  * @returns {string}
  */
 function buildBody(noteData, categoryPath) {
-    const { titre, contenu, rawText, source } = noteData;
+    const { titre, contenu, rawText, source, attachment, details } = noteData;
     const type = sourceType(source);
     const isInbox = categoryPath === INBOX_FOLDER;
 
@@ -114,7 +137,11 @@ function buildBody(noteData, categoryPath) {
         ? '*Transcription originale :*'
         : '*Message original :*';
 
-    return `# ${titre}\n\n${contenu}\n\n---\n${originalLabel} "${rawText}"`;
+    const embed = attachment ? `\n\n![[${attachment}]]` : '';
+
+    const extra = details ? `\n\n${details}` : '';
+
+    return `# ${titre}\n\n${contenu}${embed}${extra}\n\n---\n${originalLabel} "${rawText}"`;
 }
 
 const INBOX_FOLDER = process.env.VAULT_INBOX_FOLDER || 'idée-voicenote';
@@ -140,7 +167,8 @@ function appendToAggregateNote(noteData, categoryPath, now) {
     const normalizedTags = tags.map(normalizeTag).filter(Boolean);
     const tagsStr = normalizedTags.length > 0 ? ` · ${normalizedTags.join(', ')}` : '';
 
-    const entry = `\n## ${titre}\n> ${dateStr} · ${source || 'unknown'} · ${priorite}${tagsStr}\n\n${contenu}\n\n${originalLabel} "${rawText}"\n\n---`;
+    const embed = noteData.attachment ? `\n\n![[${noteData.attachment}]]` : '';
+    const entry = `\n## ${titre}\n> ${dateStr} · ${source || 'unknown'} · ${priorite}${tagsStr}\n\n${contenu}${embed}\n\n${originalLabel} "${rawText}"\n\n---`;
 
     fs.appendFileSync(filePath, entry, 'utf8');
     console.log(`[vault] Idée ajoutée à : ${filePath}`);
@@ -182,7 +210,9 @@ function writeNote(noteData, categoryPath) {
     const destDir = path.join(vaultPath, INBOX_FOLDER, categoryPath);
     fs.mkdirSync(destDir, { recursive: true });
 
-    const filePath = path.join(destDir, filename);
+    let filePath = path.join(destDir, filename);
+    // Même titre qu'une note existante : suffixe, au lieu d'écraser
+    for (let i = 2; fs.existsSync(filePath); i++) filePath = path.join(destDir, `${slug}-${i}.md`);
 
     // Assemble note content
     const frontmatter = buildFrontmatter(noteData, categoryPath, now);
@@ -199,7 +229,123 @@ function writeNote(noteData, categoryPath) {
 
 // ── Index generation ────────────────────────────────────────────────────────
 
-const PRIO_EMOJI = { haute: '🔴', normale: '🔵', basse: '⚪' };
+const BASE_FILE = 'Idées.base';
+
+/**
+ * Markdown files living in the inbox tree that are not ideas and must stay out
+ * of the index: the index itself, the aggregate note, and CLAUDE.md files that
+ * agent tooling may drop into the vault.
+ */
+const NON_IDEA_FILES = new Set(['index.md', INBOX_AGGREGATE_FILE, 'CLAUDE.md']);
+
+/**
+ * Obsidian Bases definition giving the ideas a sortable / filterable database
+ * view. Written once, then owned by the user: `ensureBaseFile` never overwrites
+ * it, so views edited from the Obsidian UI survive index regeneration.
+ */
+const BASE_TEMPLATE = `filters:
+  and:
+    - file.inFolder("${INBOX_FOLDER}")
+    - file.name != "index"
+    - file.name != "Sans titre"
+properties:
+  note.priorite:
+    displayName: Priorité
+  note.priorite_num:
+    displayName: "P"
+  note.statut:
+    displayName: Statut
+  note.categorie:
+    displayName: Catégorie
+  note.date:
+    displayName: Date
+  note.source:
+    displayName: Source
+  note.tags:
+    displayName: Tags
+views:
+  - type: table
+    name: 📥 À trier
+    filters:
+      and:
+        - note.statut == "nouveau"
+    order:
+      - file.name
+      - note.priorite
+      - note.categorie
+      - note.date
+      - note.tags
+    sort:
+      - property: note.priorite_num
+        direction: DESC
+      - property: note.date
+        direction: DESC
+  - type: table
+    name: 🔥 Priorité
+    order:
+      - file.name
+      - note.priorite
+      - note.statut
+      - note.categorie
+      - note.date
+    sort:
+      - property: note.priorite_num
+        direction: DESC
+      - property: note.date
+        direction: DESC
+  - type: table
+    name: 🚧 En cours
+    filters:
+      and:
+        - note.statut == "en-cours"
+    order:
+      - file.name
+      - note.priorite
+      - note.categorie
+      - note.date
+    sort:
+      - property: note.priorite_num
+        direction: DESC
+  - type: table
+    name: 🎙️ Vocaux
+    filters:
+      and:
+        - note.source.endsWith("-vocal")
+    order:
+      - file.name
+      - note.priorite
+      - note.categorie
+      - note.date
+    sort:
+      - property: note.date
+        direction: DESC
+  - type: table
+    name: 🗂️ Tout
+    order:
+      - file.name
+      - note.priorite
+      - note.statut
+      - note.categorie
+      - note.date
+      - note.source
+      - note.tags
+    sort:
+      - property: note.date
+        direction: DESC
+`;
+
+/**
+ * Create the Bases file if it does not exist yet. Existing files are left
+ * untouched so user-defined views are never clobbered.
+ *
+ * @param {string} inboxDir
+ */
+function ensureBaseFile(inboxDir) {
+    const baseFile = path.join(inboxDir, BASE_FILE);
+    if (fs.existsSync(baseFile)) return;
+    fs.writeFileSync(baseFile, BASE_TEMPLATE, 'utf8');
+    console.log(`[vault] Base créée : ${baseFile}`);
+}
 
 function listMdFiles(dir) {
     const results = [];
@@ -249,11 +395,10 @@ function updateIndex() {
     const inboxDir = path.join(vaultPath, INBOX_FOLDER);
     if (!fs.existsSync(inboxDir)) return;
 
+    ensureBaseFile(inboxDir);
+
     const files = listMdFiles(inboxDir)
-        .filter(f => {
-            const b = path.basename(f);
-            return b !== 'index.md' && b !== INBOX_AGGREGATE_FILE;
-        });
+        .filter(f => !NON_IDEA_FILES.has(path.basename(f)));
 
     const groups = {};
     for (const file of files) {
@@ -272,22 +417,64 @@ function updateIndex() {
     const catNames = Object.keys(groups).sort();
     const total = files.length;
 
+    const all = catNames.flatMap(c => groups[c]);
+    const prioCounts = { haute: 0, normale: 0, basse: 0 };
+    for (const item of all) {
+        const key = PRIORITES[item.priorite] ? item.priorite : 'normale';
+        prioCounts[key] += 1;
+    }
+
     let md = '# 📊 Index des idées\n\n';
     md += `${total} idées · `;
     md += catNames.map(c => `**${c.split('/').pop()}** (${groups[c].length})`).join(' · ');
-    md += '\n';
+    md += '\n\n';
+    md += `${PRIORITES.haute.emoji} ${prioCounts.haute} haute · `;
+    md += `${PRIORITES.normale.emoji} ${prioCounts.normale} normale · `;
+    md += `${PRIORITES.basse.emoji} ${prioCounts.basse} basse\n\n`;
+    md += '> Trie et filtre depuis la base ci-dessous : clique une en-tête pour trier,\n';
+    md += '> change de vue avec le sélecteur, ajoute un filtre avec l\'icône entonnoir.\n\n';
+    md += `![[${BASE_FILE}]]\n\n`;
 
-    for (const catName of catNames) {
-        const items = groups[catName].sort((a, b) => b.date.localeCompare(a.date));
-        md += `\n---\n\n## 📁 ${catName} (${items.length})\n\n`;
-        md += '| P | Idée | Date | Tags |\n';
-        md += '|---|------|------|------|\n';
-        for (const item of items) {
-            const emoji = PRIO_EMOJI[item.priorite] || PRIO_EMOJI.normale;
-            const dateStr = item.date ? item.date.slice(0, 10) : '—';
-            const tagsStr = item.tags.length ? item.tags.map(t => `#${t}`).join(' ') : '—';
-            md += `| ${emoji} | [[${item.linkTarget}\\|${item.title.replace(/\|/g, '/')}]] | ${dateStr} | ${tagsStr} |\n`;
+    const rowLine = item => {
+        const emoji = resolvePriorite(item.priorite).emoji;
+        const dateStr = item.date ? item.date.slice(0, 10) : '—';
+        const tagsStr = item.tags.length ? item.tags.map(t => `#${t}`).join(' ') : '—';
+        return `| ${emoji} | [[${item.linkTarget}\\|${item.title.replace(/\|/g, '/')}]] | ${dateStr} | ${tagsStr} |\n`;
+    };
+    const byDateDesc = (a, b) => b.date.localeCompare(a.date);
+    const checklistLine = item => {
+        const emoji = resolvePriorite(item.priorite).emoji;
+        const dateStr = item.date ? item.date.slice(0, 10) : '—';
+        const tagsStr = item.tags.length ? item.tags.map(t => `#${t}`).join(' ') : '';
+        return `- [ ] ${emoji} [[${item.linkTarget}|${item.title.replace(/\|/g, '/')}]] — ${dateStr}` +
+            (tagsStr ? ` — ${tagsStr}` : '') +
+            '\n';
+    };
+
+    md += '---\n\n## 🕐 5 dernières idées\n\n';
+    md += '| P | Idée | Date | Tags |\n';
+    md += '|---|------|------|------|\n';
+    const recent = [...all].sort(byDateDesc).slice(0, 5);
+    for (const item of recent) {
+        md += rowLine(item);
+    }
+
+    md += '\n---\n\n## 📁 Toutes les idées par catégorie\n\n';
+    md += '> Coche une case pour supprimer l\'idée correspondante (déplacée en\n';
+    md += '> corbeille, pas effacée définitivement). Traité automatiquement dans\n';
+    md += '> les ~30s suivant la synchronisation.\n\n';
+    for (const cat of catNames) {
+        const label = cat.split('/').pop();
+        md += `- [${label}](#${slugify(label)}) (${groups[cat].length})\n`;
+    }
+    md += '\n';
+    for (const cat of catNames) {
+        const label = cat.split('/').pop();
+        md += `### ${label} (${groups[cat].length})\n\n`;
+        for (const item of [...groups[cat]].sort(byDateDesc)) {
+            md += checklistLine(item);
         }
+        md += '\n';
     }
 
     const indexFile = path.join(inboxDir, 'index.md');
@@ -295,4 +482,4 @@ function updateIndex() {
     console.log(`[vault] Index mis à jour : ${indexFile}`);
 }
 
-module.exports = { writeNote, slugify, updateIndex };
+module.exports = { writeNote, slugify, updateIndex, normalizeTag, resolvePriorite };

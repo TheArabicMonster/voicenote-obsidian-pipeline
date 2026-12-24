@@ -1,4 +1,7 @@
 faster-whisper>=1.0.0
+yt-dlp[default,curl-cffi]
+rapidocr
+onnxruntime
 requests>=2.31.0
 python-slugify>=8.0.0
 python-dotenv>=1.0.0

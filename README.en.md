@@ -2,7 +2,7 @@
 
 [🇫🇷 Français](README.md) · **🇬🇧 English**
 
-Capture voice notes and text messages from **WhatsApp**, **Telegram** or **Raycast** (macOS), transcribe them locally with [faster-whisper](https://github.com/SYSTRAN/faster-whisper), reformulate them with **Groq AI** (Llama 3.3 70B), and archive the result as a Markdown note in your **Obsidian vault** — automatically categorised.
+Capture voice notes and text messages from **WhatsApp**, **Telegram** or **Raycast** (macOS), transcribe them locally with [faster-whisper](https://github.com/SYSTRAN/faster-whisper), reformulate them with **Groq AI** (GPT-OSS 120B), and archive the result as a Markdown note in your **Obsidian vault** — automatically categorised.
 
 ```
 WhatsApp / Telegram / Raycast (cmd+space)
@@ -13,7 +13,7 @@ WhatsApp / Telegram / Raycast (cmd+space)
        ↓
   faster-whisper        ← local transcription, CPU
        ↓
-   Groq Llama 3.3       ← reformulation + categorisation
+   Groq GPT-OSS         ← reformulation + categorisation
        ↓
  Obsidian Vault (.md)   ← YAML frontmatter + body
 ```
@@ -109,7 +109,7 @@ voicenote logs        # Tail the log file
 2. Job queued in the **FIFO VoiceQueue** (one Whisper process at a time, CPU-safe)
 3. Audio saved as `.ogg` → converted to 16 kHz mono WAV via `ffmpeg`
 4. `transcribe.py` runs `faster-whisper` locally → returns `{"text":"...", "language":"fr", "duration":12.3}`
-5. Transcription passed to the **Groq API** (Llama 3.3 70B) with the active category list injected into the system prompt
+5. Transcription passed to the **Groq API** (GPT-OSS 120B) with the active category list injected into the system prompt
 6. AI returns structured JSON: title, reformulated content, category, tags, priority, reasoning
 7. Note written to the vault as `<slug>.md` with YAML frontmatter, and the recap `index.md` is updated
 8. Temporary audio files deleted
