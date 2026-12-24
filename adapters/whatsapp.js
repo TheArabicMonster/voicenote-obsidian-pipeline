@@ -11,7 +11,7 @@ const debug = process.env.DEBUG ? (...args) => console.log('[WhatsApp][DEBUG]', 
 
 // Débuts exacts des messages envoyés par le bot (voir index.js). Un emoji seul ne suffit pas :
 // une note de l'utilisateur peut commencer par « 💡 » ou « ✅ ».
-const BOT_REPLY = /^(✍️ Message reçu —|🎙️ Message vocal reçu —|📷 Photo reçue —|✅ Note archivée dans |✅ Catégorie \*|📥 Note (classée|placée) en |💡 L'IA suggère |⚠️ Transcription vide —|⚠️ IA indisponible —|❌ Erreur traitement vocal|❌ Photo non enregistrée|Proposition suivante :)/u;
+const BOT_REPLY = /^(✍️ Message reçu —|🎙️ Message vocal reçu —|📷 Photo reçue —|✅ Note archivée dans |✅ Catégorie \*|📥 Note (classée|placée) en |💡 L'IA suggère |⚠️ Transcription vide —|⚠️ IA indisponible —|❌ Erreur traitement vocal|❌ Photo non enregistrée|🔗 Lien reçu —|❌ Lien non traité|Proposition suivante :)/u;
 
 class WhatsAppAdapter extends ChannelAdapter {
   /**

@@ -179,4 +179,31 @@ async function describeImage(buffer, mime) {
     return String(response.choices?.[0]?.message?.content || '').trim();
 }
 
-module.exports = { callGroqAPI, buildSystemPrompt, describeImage };
+/**
+ * One-shot JSON completion with a custom system prompt.
+ * @returns {Promise<object>}
+ */
+async function askGroqJSON(system, user) {
+    const body = JSON.stringify({
+        model: GROQ_MODEL,
+        messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
+        temperature: 0.2,
+        max_tokens: 2048,
+        reasoning_effort: 'low',
+        response_format: { type: 'json_object' },
+    });
+    const url = new URL(GROQ_API_URL);
+    const response = await httpsRequest({
+        hostname: url.hostname,
+        path: url.pathname,
+        method: 'POST',
+        headers: {
+            'Authorization': `Bearer ${process.env.GROQ_API_KEY}`,
+            'Content-Type': 'application/json',
+            'Content-Length': Buffer.byteLength(body),
+        },
+    }, body);
+    return JSON.parse(response.choices?.[0]?.message?.content || '{}');
+}
+
+module.exports = { callGroqAPI, buildSystemPrompt, describeImage, askGroqJSON };

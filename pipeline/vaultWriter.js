@@ -129,7 +129,7 @@ function buildFrontmatter(noteData, categoryPath, date) {
  * @returns {string}
  */
 function buildBody(noteData, categoryPath) {
-    const { titre, contenu, rawText, source, attachment } = noteData;
+    const { titre, contenu, rawText, source, attachment, details } = noteData;
     const type = sourceType(source);
     const isInbox = categoryPath === INBOX_FOLDER;
 
@@ -139,7 +139,9 @@ function buildBody(noteData, categoryPath) {
 
     const embed = attachment ? `\n\n![[${attachment}]]` : '';
 
-    return `# ${titre}\n\n${contenu}${embed}\n\n---\n${originalLabel} "${rawText}"`;
+    const extra = details ? `\n\n${details}` : '';
+
+    return `# ${titre}\n\n${contenu}${embed}${extra}\n\n---\n${originalLabel} "${rawText}"`;
 }
 
 const INBOX_FOLDER = process.env.VAULT_INBOX_FOLDER || 'idée-voicenote';

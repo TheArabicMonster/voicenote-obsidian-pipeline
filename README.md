@@ -305,6 +305,14 @@ Modèles utilisés, modifiables dans `.env` : `GROQ_MODEL` (tri, `openai/gpt-oss
 
 ---
 
+## Liens vidéo
+
+Un lien Instagram, TikTok ou YouTube envoyé en message texte est analysé : description et audio récupérés avec yt-dlp, transcription locale (Whisper `small`, langue détectée), puis extraction des points clés, thèmes, outils cités et liens. Le texte affiché à l'écran est lu par un OCR local (RapidOCR) sur des images extraites de la vidéo. Si la plateforme refuse la vidéo, seules la légende et la miniature publiques sont utilisées. Limite : 20 minutes par vidéo.
+
+YouTube bloque souvent les serveurs. Placer alors des cookies au format Netscape dans `cookies.txt` (ignoré par git, `chmod 600`), de préférence d'un compte secondaire.
+
+---
+
 ## Modèles Whisper
 
 | Modèle | Taille | Vitesse | Qualité |

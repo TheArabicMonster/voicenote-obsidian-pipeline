@@ -11,6 +11,9 @@ config.yaml
 .wwebjs_auth/
 .wwebjs_cache/
 
+# Video platform cookies
+cookies*.txt
+
 # Temp audio files
 tmp/
 

@@ -67,9 +67,10 @@ function convertToWav(inputPath, outputPath) {
  * @param {string} wavPath — Absolute path to the 16 kHz mono WAV file.
  * @returns {Promise<string>} — Transcribed text.
  */
-function transcribeWhisper(wavPath) {
-    const model = process.env.WHISPER_MODEL || 'medium';
-    const language = process.env.WHISPER_LANGUAGE || 'fr';
+function transcribeWhisper(wavPath, options = {}) {
+    const model = options.model || process.env.WHISPER_MODEL || 'medium';
+    const language = options.language || process.env.WHISPER_LANGUAGE || 'fr';
+    const timeoutMs = options.timeoutMs || TRANSCRIPTION_TIMEOUT_MS;
 
     return new Promise((resolve, reject) => {
         console.log(`[transcriber] Transcription Whisper (modèle: ${model})...`);
@@ -81,6 +82,7 @@ function transcribeWhisper(wavPath) {
             '--model', model,
             '--language', language,
         ];
+        if (options.vad) args.push('--vad');
 
         const proc = spawn(PYTHON_BIN, args, { stdio: ['ignore', 'pipe', 'pipe'] });
 
@@ -93,8 +95,8 @@ function transcribeWhisper(wavPath) {
         // Hard timeout: kill the process if transcription hangs.
         const timer = setTimeout(() => {
             proc.kill('SIGKILL');
-            reject(new Error(`[transcriber] Whisper timeout after ${TRANSCRIPTION_TIMEOUT_MS / 1000}s`));
-        }, TRANSCRIPTION_TIMEOUT_MS);
+            reject(new Error(`[transcriber] Whisper timeout after ${timeoutMs / 1000}s`));
+        }, timeoutMs);
 
         proc.on('error', (err) => {
             clearTimeout(timer);

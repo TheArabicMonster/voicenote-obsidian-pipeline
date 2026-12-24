@@ -9,6 +9,7 @@ const queue = require('./pipeline/queue');
 const { callGroqAPI, describeImage } = require('./pipeline/processor');
 const { loadCategories, addCategory } = require('./pipeline/categories');
 const { writeNote } = require('./pipeline/vaultWriter');
+const { findVideoLink, analyseLink } = require('./pipeline/links');
 const {
     convertToWav,
     transcribeWhisper,
@@ -173,8 +174,31 @@ async function runVoicePipeline(normalized, rawMsg, adapters) {
 
 async function handleTextMessage(normalized, adapters) {
     const adapter = adapters[normalized.channelId];
+    const link = findVideoLink(normalized.text);
+    if (link) {
+        await adapter.send(normalized.from, '🔗 Lien reçu — analyse de la vidéo en cours...');
+        queue.enqueue(() => runLinkPipeline(normalized, link, adapters));
+        return;
+    }
     await adapter.send(normalized.from, '✍️ Message reçu — traitement en cours...');
     await runAIPipeline(normalized, normalized.text, `${normalized.channelId}-texte`, adapters);
+}
+
+// ── Video link handler ────────────────────────────────────────────────────────
+
+async function runLinkPipeline(normalized, link, adapters) {
+    const adapter = adapters[normalized.channelId];
+    try {
+        const { note, category, problem } = await analyseLink(link, normalized.text, loadCategories());
+        writeNote({ ...note, source: `${normalized.channelId}-lien` }, category);
+        await adapter.send(
+            normalized.from,
+            `✅ Note archivée dans *${category}*\n📝 "${note.titre}"` + (problem ? `\n⚠️ Analyse partielle : ${problem}` : '')
+        );
+    } catch (err) {
+        console.error('[voicenote] Erreur lien:', err.message);
+        await adapter.send(normalized.from, `❌ Lien non traité : ${err.message.slice(0, 150)}`).catch(() => {});
+    }
 }
 
 // ── Photo handler ─────────────────────────────────────────────────────────────
