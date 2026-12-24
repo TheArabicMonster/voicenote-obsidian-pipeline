@@ -24,3 +24,4 @@ whisper:
 pipeline:
   categoryApprovalTimeoutMin: 10
   audioTmpPath: "./tmp/audio"
+  indexWatchIntervalSec: 30

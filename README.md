@@ -2,7 +2,7 @@
 
 **🇫🇷 Français** · [🇬🇧 English](README.en.md)
 
-Capture des notes vocales et des messages texte depuis **WhatsApp** ou **Telegram**, les transcrit localement avec [faster-whisper](https://github.com/SYSTRAN/faster-whisper), les reformule avec **Groq AI** (Llama 3.3 70B), et archive le résultat sous forme de note Markdown dans ta **vault Obsidian** — catégorisée automatiquement.
+Capture des notes vocales et des messages texte depuis **WhatsApp** ou **Telegram**, les transcrit localement avec [faster-whisper](https://github.com/SYSTRAN/faster-whisper), les reformule avec **Groq AI** (GPT-OSS 120B), et archive le résultat sous forme de note Markdown dans ta **vault Obsidian** — catégorisée automatiquement.
 
 ```
 WhatsApp / Telegram
@@ -13,7 +13,7 @@ WhatsApp / Telegram
        ↓
   faster-whisper        ← transcription locale, CPU
        ↓
-   Groq Llama 3.3       ← reformulation + catégorisation
+   Groq GPT-OSS         ← reformulation + catégorisation
        ↓
  Vault Obsidian (.md)   ← frontmatter YAML + corps
 ```
@@ -109,7 +109,7 @@ voicenote logs        # Suivre le fichier de log
 2. Job mis en file dans la **VoiceQueue FIFO** (un seul process Whisper à la fois, sûr pour le CPU)
 3. Audio enregistré en `.ogg` → converti en WAV mono 16 kHz via `ffmpeg`
 4. `transcribe.py` exécute `faster-whisper` localement → retourne `{"text":"...", "language":"fr", "duration":12.3}`
-5. Transcription envoyée à l'**API Groq** (Llama 3.3 70B) avec la liste des catégories actives injectée dans le prompt système
+5. Transcription envoyée à l'**API Groq** (GPT-OSS 120B) avec la liste des catégories actives injectée dans le prompt système
 6. L'IA retourne un JSON structuré : titre, contenu reformulé, catégorie, tags, priorité, raisonnement
 7. Note écrite dans la vault sous `<slug>.md` avec frontmatter YAML, et l'`index.md` récapitulatif est mis à jour
 8. Fichiers audio temporaires supprimés
@@ -245,6 +245,7 @@ source: telegram-vocal
 categorie: Projets/Tech
 tags: [web, backend]
 priorite: haute
+priorite_num: 3
 statut: nouveau
 raisonnement_ia: "L'idée porte sur une architecture API, proche des projets tech existants."
 ---
@@ -259,6 +260,38 @@ Migrer vers des tokens à courte durée de vie avec rotation automatique.
 
 Les notes classées dans l'inbox reçoivent `statut: a-classer`, le tag `a-classer`, et `categorie_suggeree` si l'IA a proposé une nouvelle catégorie.
 Les tags multi-mots renvoyés par l'IA sont normalisés avec des tirets (ex. `interface web` → `interface-web`) pour la compatibilité Obsidian.
+
+`priorite_num` reprend `priorite` sous forme de poids triable (`haute` = 3, `normale` = 2, `basse` = 1) : un tri sur `priorite` seule serait alphabétique, donc faux (basse < haute < normale).
+
+### Tri et filtrage des idées
+
+Le dossier d'inbox contient un fichier Obsidian Bases, `Idées.base`, qui expose les notes comme une base de données triable et filtrable (colonnes cliquables, filtres, vues sauvegardées). Il est créé automatiquement s'il est absent et **n'est jamais écrasé** : les vues modifiées depuis Obsidian sont conservées. Pour repartir du modèle livré, supprimer le fichier et relancer le pipeline.
+
+`index.md` est régénéré à chaque note : compteurs, base embarquée, un aperçu des 5 dernières idées, puis une liste à cocher complète par catégorie (avec sommaire ancré) listant **toutes** les idées — utile même sans le plugin Bases (mobile, sync CouchDB chiffrée, etc.).
+
+### Supprimer une idée depuis l'index
+
+Chaque idée listée dans la section "Toutes les idées par catégorie" est une case à cocher Obsidian native. Cocher une case dans `index.md` (puis synchroniser) marque l'idée pour suppression : le pipeline la détecte au prochain passage du watcher (`pipeline/indexWatcher.js`, toutes les `indexWatchIntervalSec` secondes — 30s par défaut), déplace le fichier `.md` correspondant dans `.voicenote-trash/` (à la racine de la vault, hors de l'index — suppression douce et récupérable), puis régénère `index.md`. Les cases sont toujours régénérées décochées : une idée supprimée disparaît simplement de la liste.
+
+Cycle de vie d'une idée via la propriété `statut` :
+
+| Statut | Sens |
+|---|---|
+| `a-classer` | Déposée dans l'inbox, catégorie à confirmer |
+| `nouveau` | Classée, pas encore traitée |
+| `en-cours` | En cours de réalisation |
+| `fait` | Terminée |
+| `abandonne` | Écartée |
+
+Seuls `a-classer` et `nouveau` sont posés par le pipeline ; la suite se change à la main depuis Obsidian.
+
+---
+
+## Photos
+
+Les photos envoyées sur WhatsApp ou Telegram sont enregistrées dans `Fichiers/` (dans le dossier d'inbox), décrites par un modèle de vision, puis classées comme les autres notes (`source: <canal>-photo`). Les vidéos ne sont pas encore prises en charge.
+
+Modèles utilisés, modifiables dans `.env` : `GROQ_MODEL` (tri, `openai/gpt-oss-120b` par défaut) et `GROQ_VISION_MODEL` (images, `qwen/qwen3.8-27b` par défaut).
 
 ---
 

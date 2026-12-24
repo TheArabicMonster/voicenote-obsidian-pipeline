@@ -1,7 +1,8 @@
 const https = require('https');
 
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
-const GROQ_MODEL = 'llama-3.3-70b-versatile';
+const GROQ_MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-120b';
+const GROQ_VISION_MODEL = process.env.GROQ_VISION_MODEL || 'qwen/qwen3.8-27b';
 const TIMEOUT_MS = 30000;
 
 function buildSystemPrompt(categories) {
@@ -118,7 +119,9 @@ async function callGroqAPI(rawText, categories) {
             { role: 'user', content: rawText },
         ],
         temperature: 0.3,
-        max_tokens: 512,
+        max_tokens: 2048,
+        reasoning_effort: 'low',
+        response_format: { type: 'json_object' },
     });
 
     const url = new URL(GROQ_API_URL);
@@ -146,4 +149,34 @@ async function callGroqAPI(rawText, categories) {
     return parseGroqResponse(content);
 }
 
-module.exports = { callGroqAPI, buildSystemPrompt };
+/**
+ * Describe a photo with the vision model, so it can be titled and categorised.
+ * @param {Buffer} buffer
+ * @param {string} mime
+ * @returns {Promise<string>}
+ */
+async function describeImage(buffer, mime) {
+    const body = JSON.stringify({
+        model: GROQ_VISION_MODEL,
+        max_tokens: 1024,
+        reasoning_effort: 'none',
+        messages: [{ role: 'user', content: [
+            { type: 'text', text: 'Décris cette image en français en 2 à 4 phrases : sujet, texte visible, contexte utile pour la classer.' },
+            { type: 'image_url', image_url: { url: `data:${mime};base64,${buffer.toString('base64')}` } },
+        ] }],
+    });
+    const url = new URL(GROQ_API_URL);
+    const response = await httpsRequest({
+        hostname: url.hostname,
+        path: url.pathname,
+        method: 'POST',
+        headers: {
+            'Authorization': `Bearer ${process.env.GROQ_API_KEY}`,
+            'Content-Type': 'application/json',
+            'Content-Length': Buffer.byteLength(body),
+        },
+    }, body);
+    return String(response.choices?.[0]?.message?.content || '').trim();
+}
+
+module.exports = { callGroqAPI, buildSystemPrompt, describeImage };

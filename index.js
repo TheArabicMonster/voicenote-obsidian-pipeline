@@ -2,10 +2,11 @@
 
 require('dotenv').config();
 const fs = require('fs');
+const path = require('path');
 
 const { loadConfig } = require('./config/loader');
 const queue = require('./pipeline/queue');
-const { callGroqAPI } = require('./pipeline/processor');
+const { callGroqAPI, describeImage } = require('./pipeline/processor');
 const { loadCategories, addCategory } = require('./pipeline/categories');
 const { writeNote } = require('./pipeline/vaultWriter');
 const {
@@ -20,6 +21,7 @@ const {
     recoverPendingOnStartup,
     startTimeoutWatcher,
 } = require('./pipeline/pending');
+const { startIndexWatcher } = require('./pipeline/indexWatcher');
 
 // CLI flags: --wa or --tg override config channels
 const cliArgs = process.argv.slice(2);
@@ -38,6 +40,7 @@ async function main() {
     process.env.WHISPER_MODEL = config.whisper.model;
     process.env.WHISPER_LANGUAGE = config.whisper.language;
     process.env.CATEGORY_APPROVAL_TIMEOUT_MIN = String(config.pipeline.categoryApprovalTimeoutMin);
+    process.env.INDEX_WATCH_INTERVAL_SEC = String(config.pipeline.indexWatchIntervalSec);
 
     const useWA = forceWA || (!forceTG && config.channels.whatsapp.enabled);
     const useTG = forceTG || (!forceWA && config.channels.telegram.enabled);
@@ -75,6 +78,7 @@ async function main() {
     await recoverPendingOnStartup(adapters);
 
     const watcherInterval = startTimeoutWatcher(adapters);
+    const indexWatcherInterval = startIndexWatcher();
 
     for (const [channelId, adapter] of Object.entries(adapters)) {
         adapter.on('message', (normalized, rawMsg) => {
@@ -91,6 +95,7 @@ async function main() {
     const shutdown = async (signal) => {
         console.log(`\n[voicenote] Signal ${signal} reçu — arrêt propre...`);
         clearInterval(watcherInterval);
+        clearInterval(indexWatcherInterval);
         for (const adapter of Object.values(adapters)) {
             try { await adapter.disconnect?.(); } catch {}
         }
@@ -118,6 +123,8 @@ async function handleMessage(normalized, rawMsg, adapters) {
         await handleTextMessage(normalized, adapters);
     } else if (type === 'voice') {
         await handleVoiceMessage(normalized, rawMsg, adapters);
+    } else if (type === 'photo') {
+        await handlePhotoMessage(normalized, rawMsg, adapters);
     }
 }
 
@@ -170,6 +177,39 @@ async function handleTextMessage(normalized, adapters) {
     await runAIPipeline(normalized, normalized.text, `${normalized.channelId}-texte`, adapters);
 }
 
+// ── Photo handler ─────────────────────────────────────────────────────────────
+
+async function handlePhotoMessage(normalized, rawMsg, adapters) {
+    const adapter = adapters[normalized.channelId];
+    await adapter.send(normalized.from, '📷 Photo reçue — analyse en cours...');
+
+    let photo, attachment;
+    try {
+        photo = await adapter.downloadPhoto(rawMsg);
+        const dir = path.join(process.env.VAULT_PATH, process.env.VAULT_INBOX_FOLDER || 'idée-voicenote', 'Fichiers');
+        fs.mkdirSync(dir, { recursive: true });
+        attachment = `photo-${Date.now()}.${photo.mime.split('/')[1].replace('jpeg', 'jpg')}`;
+        fs.writeFileSync(path.join(dir, attachment), photo.buffer);
+    } catch (err) {
+        console.error('[voicenote] Erreur photo:', err.message);
+        await adapter.send(normalized.from, `❌ Photo non enregistrée : ${err.message}`);
+        return;
+    }
+
+    let description = '';
+    try {
+        description = await describeImage(photo.buffer, photo.mime);
+    } catch (err) {
+        console.error('[voicenote] Erreur analyse image:', err.message.slice(0, 200));
+    }
+
+    const rawText = [
+        normalized.text && `Légende : ${normalized.text}`,
+        description ? `Photo : ${description}` : 'Photo (non analysée)',
+    ].filter(Boolean).join(' | ');
+    await runAIPipeline(normalized, rawText, `${normalized.channelId}-photo`, adapters, { attachment });
+}
+
 // ── Category approval handler ─────────────────────────────────────────────────
 
 async function handleCategoryApproval(normalized, reply, pending, adapters) {
@@ -212,7 +252,7 @@ async function handleCategoryApproval(normalized, reply, pending, adapters) {
 
 // ── Shared AI pipeline (voice + text) ────────────────────────────────────────
 
-async function runAIPipeline(normalized, rawText, source, adapters) {
+async function runAIPipeline(normalized, rawText, source, adapters, extra = {}) {
     const adapter = adapters[normalized.channelId];
 
     let aiResult;
@@ -222,6 +262,7 @@ async function runAIPipeline(normalized, rawText, source, adapters) {
     } catch (err) {
         console.error('[voicenote] Erreur Groq API:', err.message);
         writeNote({
+            ...extra,
             titre: 'Note brute (erreur IA)',
             contenu: rawText,
             rawText,
@@ -237,6 +278,7 @@ async function runAIPipeline(normalized, rawText, source, adapters) {
     }
 
     const noteData = {
+        ...extra,
         titre: aiResult.titre,
         contenu: aiResult.contenu,
         rawText,

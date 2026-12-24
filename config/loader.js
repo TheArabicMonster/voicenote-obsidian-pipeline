@@ -52,6 +52,9 @@ function loadConfig() {
             ),
             audioTmpPath: process.env.TMP_PATH || raw.pipeline?.audioTmpPath || path.join(__dirname, '..', 'tmp', 'audio'),
             pendingFile: process.env.PENDING_FILE || path.join(__dirname, '..', 'pending.json'),
+            indexWatchIntervalSec: parseInt(
+                process.env.INDEX_WATCH_INTERVAL_SEC || raw.pipeline?.indexWatchIntervalSec || 30
+            ),
         },
         api: {
             groqApiKey: process.env.GROQ_API_KEY,
